@@ -1,0 +1,34 @@
+{
+  "stackOptions": {
+    "frontend": [
+      "React + Vite",
+      "Next.js",
+      "Vue 3",
+      "Svelte"
+    ],
+    "backend": [
+      "FastAPI (Python)",
+      "Express.js",
+      "Spring Boot",
+      "Go Fiber"
+    ],
+    "database": [
+      "PostgreSQL",
+      "MongoDB",
+      "MySQL",
+      "SQLite"
+    ],
+    "infrastructure": [
+      "Docker + Compose",
+      "AWS EC2",
+      "Vercel + Railway",
+      "K8s"
+    ],
+    "design": [
+      "Glassmorphism Dark",
+      "Minimal Flat",
+      "Neon Cyberpunk",
+      "Corporate Clean"
+    ]
+  }
+}

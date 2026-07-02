@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PPO 파이프라인 프롬프트 생성기</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'JetBrains Mono', 'Consolas', monospace;
+      background: #0a0e14;
+      color: #c9d1d9;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: #10141c;
+      border-bottom: 1px solid #1e2530;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    header .badge {
+      background: #7ee787;
+      color: #0a0e14;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+
+    header h1 {
+      font-size: 15px;
+      font-weight: 600;
+      color: #e6edf3;
+      letter-spacing: 0.3px;
+    }
+
+    .main {
+      display: flex;
+      flex: 1;
+    }
+
+    /* ── 왼쪽 패널: 입력 ── */
+    .panel-input {
+      width: 420px;
+      min-width: 320px;
+      background: #0d1117;
+      border-right: 1px solid #1e2530;
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+      gap: 20px;
+    }
+
+    .panel-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: #7ee787;
+      text-transform: uppercase;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #7d8590;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+
+    .stack-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .stack-item {
+      background: #10141c;
+      border: 1px solid #1e2530;
+      border-radius: 4px;
+      padding: 10px 12px;
+    }
+
+    .stack-item label {
+      display: block;
+      font-size: 10px;
+      color: #545d68;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    .stack-item select {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: #c9d1d9;
+      font-family: inherit;
+      font-size: 12px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .stack-item select option { background: #10141c; }
+
+    .errors-box {
+      background: #10141c;
+      border: 1px solid #1e2530;
+      border-radius: 4px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .error-tag {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .candidate-list {
+      font-size: 12px;
+      color: #7d8590;
+      line-height: 1.5;
+    }
+
+    .site-id-row input {
+      width: 100%;
+      background: #10141c;
+      border: 1px solid #1e2530;
+      border-radius: 4px;
+      padding: 9px 12px;
+      color: #c9d1d9;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .site-id-row input:focus { border-color: #7ee787; }
+
+    .prompt-textarea {
+      flex: 1;
+      background: #10141c;
+      border: 1px solid #1e2530;
+      border-radius: 4px;
+      padding: 12px;
+      color: #7d8590;
+      font-size: 12px;
+      font-family: 'JetBrains Mono', 'Consolas', monospace;
+      resize: none;
+      line-height: 1.6;
+      min-height: 130px;
+      outline: none;
+    }
+
+    .prompt-textarea:focus { border-color: #7ee787; }
+
+    .btn-analyze {
+      background: #7ee787;
+      color: #0a0e14;
+      border: none;
+      border-radius: 4px;
+      padding: 14px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+
+    .btn-analyze:hover  { background: #9dfaa5; }
+    .btn-analyze:active { background: #5fcf6b; }
+
+    /* ── 오른쪽 패널: 결과 ── */
+    .panel-result {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+      gap: 16px;
+      overflow-y: auto;
+    }
+
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .result-meta {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .chip {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    .chip-green  { background: rgba(126, 231, 135, 0.12); color: #7ee787; border: 1px solid rgba(126, 231, 135, 0.3); }
+    .chip-purple { background: rgba(255, 166, 87, 0.12); color: #ffa657; border: 1px solid rgba(255, 166, 87, 0.3); }
+    .chip-gray   { background: #161b22; color: #7d8590; border: 1px solid #1e2530; }
+
+    .btn-copy {
+      background: #10141c;
+      border: 1px solid #1e2530;
+      color: #7d8590;
+      font-family: inherit;
+      padding: 6px 14px;
+      border-radius: 4px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 0.1s, color 0.1s;
+    }
+
+    .btn-copy:hover { border-color: #7ee787; color: #7ee787; }
+
+    .result-card {
+      background: #0d1117;
+      border: 1px solid #1e2530;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .result-card-header {
+      background: #10141c;
+      padding: 10px 16px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #7d8590;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid #1e2530;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .result-card-body { padding: 16px; }
+
+    .stack-summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .stack-badge {
+      background: #0a0e14;
+      border: 1px solid #1e2530;
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-size: 12px;
+      color: #ffa657;
+    }
+
+    .prompt-output {
+      background: #0a0e14;
+      border: 1px solid #1e2530;
+      border-radius: 4px;
+      padding: 14px;
+      font-family: 'JetBrains Mono', 'Consolas', monospace;
+      font-size: 12px;
+      line-height: 1.8;
+      color: #7d8590;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .prompt-output .kw  { color: #ffa657; }
+    .prompt-output .val { color: #7ee787; }
+    .prompt-output .err { color: #ff7b72; }
+    .prompt-output .cmt { color: #454c56; }
+
+    .error-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .error-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 10px 12px;
+      background: #0a0e14;
+      border-radius: 4px;
+      border-left: 3px solid #ff7b72;
+    }
+
+    .e-desc { font-size: 12px; color: #7d8590; line-height: 1.5; }
+
+    /* placeholder */
+    .placeholder {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      color: #2b3138;
+    }
+
+    .placeholder p { font-size: 13px; }
+
+    #resultContent { display: none; flex-direction: column; gap: 16px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="badge">PPO</span>
+  <h1>풀스택 프롬프트 자동 생성 파이프라인</h1>
+</header>
+
+<div class="main">
+
+  <!-- 입력 패널 -->
+  <aside class="panel-input">
+    <span class="panel-label">입력 설정</span>
+
+    <div>
+      <div class="section-title">기술 스택 후보 풀 (카테고리당 1개 랜덤 선택됨)</div>
+      <div class="stack-grid">
+        <div class="stack-item">
+          <label>Frontend</label>
+          <div class="candidate-list" id="stackFrontend"></div>
+        </div>
+        <div class="stack-item">
+          <label>Backend</label>
+          <div class="candidate-list" id="stackBackend"></div>
+        </div>
+        <div class="stack-item">
+          <label>Database</label>
+          <div class="candidate-list" id="stackDatabase"></div>
+        </div>
+        <div class="stack-item">
+          <label>Infrastructure</label>
+          <div class="candidate-list" id="stackInfrastructure"></div>
+        </div>
+        <div class="stack-item" style="grid-column: 1 / -1;">
+          <label>Design Concept</label>
+          <div class="candidate-list" id="stackDesign"></div>
+        </div>
+        <div class="stack-item" style="grid-column: 1 / -1;">
+          <label>Site Type</label>
+          <div class="candidate-list" id="stackSiteType"></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">에러 풀 (매번 3개 랜덤 추출, 총 <span id="errorPoolCount">0</span>개)</div>
+      <div class="errors-box" id="errorsBox"></div>
+    </div>
+
+    <div>
+      <div class="section-title">사이트 라벨 (선택, 비워도 됨)</div>
+      <div class="site-id-row">
+        <input type="text" id="siteIdInput" value="" placeholder="예: site042" />
+      </div>
+    </div>
+
+    <div style="flex:1; display:flex; flex-direction:column; gap:8px;">
+      <div class="section-title">기본 뼈대 프롬프트</div>
+      <textarea class="prompt-textarea" id="skeletonPrompt">당신은 '풀스택 웹사이트 설계 명세서'를 자동으로 작성하는 전문가입니다.
+입력된 [기술 스택]과 [3가지 에러 시나리오]를 바탕으로,
+아래의 공통 뼈대와 결합하여 코드 생성 AI가 즉시 프로젝트를 빌드할 수 있는
+구체적인 지시문을 작성하세요...</textarea>
+    </div>
+
+    <button class="btn-analyze" onclick="showResult()">&#127922; 랜덤 생성</button>
+  </aside>
+
+  <!-- 결과 패널 -->
+  <section class="panel-result">
+
+    <div class="placeholder" id="placeholder">
+      <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#7ee787" stroke-width="1.5" opacity="0.4">
+        <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+        <path d="M2 17l10 5 10-5"/>
+        <path d="M2 12l10 5 10-5"/>
+      </svg>
+      <p>왼쪽에서 설정 후 <strong>분석하기</strong>를 클릭하세요</p>
+    </div>
+
+    <div id="resultContent">
+
+      <div class="result-header">
+        <div>
+          <span class="panel-label">생성 결과</span>
+          <div class="result-meta">
+            <span class="chip chip-green">&#10003; 생성 완료</span>
+            <span class="chip chip-purple" id="resultSiteId">site001</span>
+            <span class="chip chip-gray" id="resultCreatedAt">2026-06-30 09:41</span>
+            <span class="chip chip-gray" id="resultPort">PORT 7000</span>
+          </div>
+        </div>
+        <button class="btn-copy" id="copyBtn" onclick="copyFinalPrompt()">복사</button>
+      </div>
+
+      <div class="result-card">
+        <div class="result-card-header">&#128193; 선택된 기술 스택</div>
+        <div class="result-card-body">
+          <div class="stack-summary" id="stackSummary"></div>
+        </div>
+      </div>
+
+      <div class="result-card">
+        <div class="result-card-header">&#128196; 최종 생성 프롬프트</div>
+        <div class="result-card-body">
+          <div class="prompt-output" id="promptOutput"></div>
+        </div>
+      </div>
+
+      <div class="result-card">
+        <div class="result-card-header">&#128027; 주입 에러 상세</div>
+        <div class="result-card-body">
+          <div class="error-list" id="errorList"></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+</div>
+
+<script>
+  const BASE_PORT = 7000;
+  const PORT_STORAGE_KEY = 'ppoLastAssignedPort';
+
+  let stackOptions = {};
+  let errorPool = [];
+  let siteTypes = [];
+  let currentSample = null;
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function pickRandom(list) {
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function pickRandomUnique(list, count) {
+    const pool = list.slice();
+    const picked = [];
+    for (let i = 0; i < count && pool.length > 0; i++) {
+      const idx = Math.floor(Math.random() * pool.length);
+      picked.push(pool[idx]);
+      pool.splice(idx, 1);
+    }
+    return picked;
+  }
+
+  function nextPort() {
+    const last = parseInt(localStorage.getItem(PORT_STORAGE_KEY), 10);
+    const next = Number.isFinite(last) ? last + 1 : BASE_PORT;
+    localStorage.setItem(PORT_STORAGE_KEY, String(next));
+    return next;
+  }
+
+  function formatNow() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function generateSample(label) {
+    const siteId = (label || '').trim() || 'untitled';
+    return {
+      siteId,
+      createdAt: formatNow(),
+      port: nextPort(),
+      stack: {
+        frontend: pickRandom(stackOptions.frontend),
+        backend: pickRandom(stackOptions.backend),
+        database: pickRandom(stackOptions.database),
+        infrastructure: pickRandom(stackOptions.infrastructure),
+        design: pickRandom(stackOptions.design),
+      },
+      siteType: pickRandom(siteTypes),
+      errors: pickRandomUnique(errorPool, 3),
+    };
+  }
+
+  function renderErrorsBox(errors) {
+    const box = document.getElementById('errorsBox');
+    box.innerHTML = errors.map(e =>
+      `<div class="error-tag">${escapeHtml(e.title)}</div>`
+    ).join('');
+  }
+
+  function buildFolderStructure(sample) {
+    const pages = sample.siteType.pages;
+    const frontendPages = pages.map((page, i) =>
+      `│   ${i === pages.length - 1 ? '└──' : '├──'} pages/${page}/`
+    );
+    const backendRoutes = pages.map((page, i) =>
+      `│   ${i === pages.length - 1 ? '└──' : '├──'} routes/${page}/`
+    );
+    return [
+      `${sample.siteId}/`,
+      `├── package.json`,
+      `├── README.md`,
+      `├── BUGS.md`,
+      `├── TODO.md`,
+      `├── frontend/  (${sample.stack.frontend})`,
+      ...frontendPages,
+      `├── backend/   (${sample.stack.backend})`,
+      ...backendRoutes,
+      `├── db/        (${sample.stack.database})`,
+      `└── infra/     (${sample.stack.infrastructure})`,
+    ];
+  }
+
+  function renderResult(sample) {
+    currentSample = sample;
+    document.getElementById('resultSiteId').textContent = sample.siteId;
+    document.getElementById('resultCreatedAt').textContent = sample.createdAt;
+    document.getElementById('resultPort').textContent = `PORT ${sample.port}`;
+
+    const stackLabels = { frontend: 'Frontend', backend: 'Backend', database: 'DB', infrastructure: 'Infra', design: 'Design' };
+    document.getElementById('stackSummary').innerHTML = Object.entries(stackLabels)
+      .map(([key, label]) => `<span class="stack-badge">${label}: ${escapeHtml(sample.stack[key])}</span>`)
+      .join('') + `<span class="stack-badge">Site Type: ${escapeHtml(sample.siteType.name)}</span>`;
+
+    const pageLines = sample.siteType.pages.map(escapeHtml).join(', ');
+    const featureLines = sample.siteType.features.map(escapeHtml).join(', ');
+    const featureChecklist = sample.siteType.features
+      .map(f => `- ${escapeHtml(f)} 기능이 정상 동작해야 한다.`)
+      .join('\n');
+
+    const bugId = (i) => `${sample.siteId}-bug${String(i + 1).padStart(2, '0')}`;
+
+    const bugBlocks = sample.errors.map((e, i) => {
+      const id = bugId(i);
+      return `${i + 1}. data-bug-id="${escapeHtml(id)}"
+   CSV 오류명: <span class="val">${escapeHtml(e.title)}</span>
+   원인 힌트: ${escapeHtml(e.cause)}
+   유형: (위 오류명·원인에 맞는 영문 kebab-case 식별자를 직접 정할 것, 예: doctor-department-mapping-error)
+   설명: (이 사이트(${escapeHtml(sample.siteType.name)}) 맥락에서 위 오류명·원인이 실제로 어떤 프론트엔드 GUI/상태/렌더링/레이아웃/이벤트 결함으로 나타날지 구체적으로 서술할 것)
+   구현 방식: (위 설명을 재현하는 구체적인 프론트엔드 구현 방법을 설계할 것 — 예: 잘못된 key 매칭, 고정 height+overflow hidden, 이벤트 리스너 미연결 등)
+   - 관련 코드 바로 위에 다음 형식의 주석을 반드시 남긴다:
+     <span class="err">// INTENTIONAL GUI BUG: ${escapeHtml(id)}
+     // Type: <위에서 정한 유형>
+     // Description: <위에서 정한 설명></span>
+   - 오류가 발생하는 DOM 요소에는 반드시 data-bug-id="${escapeHtml(id)}" 속성을 추가한다.`;
+    }).join('\n\n');
+
+    document.getElementById('promptOutput').innerHTML =
+`<span class="cmt"># SITE ID: ${escapeHtml(sample.siteId)} | PORT: ${sample.port} | AUTO-GENERATED PROMPT</span>
+
+<span class="kw">## 프로젝트 개요</span>
+아래 명세에 따라 풀스택 웹 프로젝트를 즉시 빌드하라.
+폴더명: <span class="val">${escapeHtml(sample.siteId)}/</span>
+로컬 포트: <span class="val">${sample.port}</span>
+
+<span class="kw">## 기술 스택</span>
+- Frontend : <span class="val">${escapeHtml(sample.stack.frontend)}</span>
+- Backend  : <span class="val">${escapeHtml(sample.stack.backend)}</span>
+- Database : <span class="val">${escapeHtml(sample.stack.database)}</span>
+- Infra    : <span class="val">${escapeHtml(sample.stack.infrastructure)}</span>
+- Design   : <span class="val">${escapeHtml(sample.stack.design)}</span>
+
+<span class="kw">## 사이트 유형 및 대상</span>
+유형: <span class="val">${escapeHtml(sample.siteType.name)}</span>
+대상: ${escapeHtml(sample.siteType.targetUsers)}
+
+<span class="kw">## 페이지 구성</span>
+- ${pageLines}
+
+<span class="kw">## 핵심 기능</span>
+- ${featureLines}
+
+<span class="kw">## 정상 기능</span>
+${featureChecklist}
+- 구현한 모든 인터랙티브 UI 요소(모달, 아코디언, 탭, 필터, 토글, 접기/펼치기 등)는 정상적으로 열리고 닫혀야 한다.
+- API 로딩 상태와 에러 상태 UI를 포함한다.
+
+<span class="kw">## API 요구</span>
+- ${escapeHtml(sample.stack.backend)} 서버에 /api/health 헬스체크 엔드포인트를 만든다.
+- 다음 각 페이지 데이터에 대응하는 REST API 엔드포인트를 설계하고 구현한다 (엔드포인트 경로/이름은 페이지 내용에 맞게 적절히 정한다): ${pageLines}
+- 각 엔드포인트는 프론트엔드 렌더링에 필요한 필드를 JSON으로 반환한다.
+- 선택된 프론트엔드 스택(${escapeHtml(sample.stack.frontend)})의 관례에 맞게 API 데이터를 클라이언트에서 fetch하여 화면에 렌더링해야 한다.
+- 실제 결제, 인증, 개인정보 제출 등 민감 기능은 구현하지 않는다 (mock 데이터로 대체).
+
+<span class="kw">## 의도된 프론트엔드 GUI 오류</span>
+${bugBlocks}
+
+<span class="kw">## 추가 필수 조건</span>
+- 의도된 오류는 전부 프론트엔드 GUI/상태/렌더링/레이아웃/이벤트 오류여야 한다. 보안 취약점, 인증 우회, 개인정보 노출, 서버 장애, DB 오류는 절대 넣지 마라.
+- 사이트는 반드시 데스크톱 웹사이트(1440px 기준)로 제작한다. 모바일 앱 UI는 금지.
+- 지정된 프론트엔드 스택(${escapeHtml(sample.stack.frontend)})만 사용하고 다른 프레임워크로 대체하지 마라.
+- 실제 결제, 인증, 개인정보 제출 기능은 만들지 말고 mock UI로만 구현한다.
+- 의도된 오류가 들어간 코드 바로 위에 반드시 INTENTIONAL GUI BUG 주석을 달아라.
+- 각 오류 위치에는 반드시 data-bug-id를 넣어라.
+- ${escapeHtml(sample.siteId)}/TODO.md를 만들어 생성·검증·배포 진행 상태를 체크리스트로 기록해라.
+- ${escapeHtml(sample.siteId)}/BUGS.md를 만들어 의도된 오류 3개를 상세히(유형/설명/구현방식/data-bug-id) 기록해라.
+- 작업 완료 후 어떤 TODO 항목까지 완료했는지 요약해라.
+
+<span class="kw">## 프로젝트 구조</span>
+${buildFolderStructure(sample).map(escapeHtml).join('\n')}
+
+<span class="kw">## 실행 요구</span>
+- backend/, frontend/ 각각에서 필요한 의존성을 설치한다.
+- backend는 포트 <span class="val">${sample.port}</span>에서 실행한다.
+- frontend는 선택된 프레임워크(${escapeHtml(sample.stack.frontend)})의 표준 개발 서버 명령으로 실행한다.
+- 최종적으로 <span class="val">http://localhost:${sample.port}</span> 에서 서비스가 접속 가능해야 한다.`;
+
+    document.getElementById('errorList').innerHTML = sample.errors.map(e =>
+      `<div class="error-row">
+        <span class="e-desc"><strong>${escapeHtml(e.title)}</strong><br>${escapeHtml(e.cause)}</span>
+      </div>`
+    ).join('');
+
+    renderErrorsBox(sample.errors);
+  }
+
+  async function loadData() {
+    try {
+      const [dummyRes, errorsRes, siteTypesRes] = await Promise.all([
+        fetch('./dummy-data.json'),
+        fetch('./errors.json'),
+        fetch('./siteTypes.json'),
+      ]);
+      const dummyData = await dummyRes.json();
+      stackOptions = dummyData.stackOptions;
+      errorPool = await errorsRes.json();
+      siteTypes = await siteTypesRes.json();
+
+      document.getElementById('stackFrontend').textContent = stackOptions.frontend.join(', ');
+      document.getElementById('stackBackend').textContent = stackOptions.backend.join(', ');
+      document.getElementById('stackDatabase').textContent = stackOptions.database.join(', ');
+      document.getElementById('stackInfrastructure').textContent = stackOptions.infrastructure.join(', ');
+      document.getElementById('stackDesign').textContent = stackOptions.design.join(', ');
+      document.getElementById('stackSiteType').textContent = siteTypes.map(t => t.name).join(', ');
+      document.getElementById('errorPoolCount').textContent = errorPool.length;
+    } catch (err) {
+      console.error('dummy-data.json/errors.json/siteTypes.json 로드 실패 (file:// 로 직접 열었다면 로컬 서버로 실행해야 합니다):', err);
+    }
+  }
+
+  function fallbackCopy(text) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (err) {
+      ok = false;
+    }
+    document.body.removeChild(textarea);
+    return ok;
+  }
+
+  async function copyFinalPrompt() {
+    if (!currentSample) return;
+
+    const merged = document.getElementById('promptOutput').textContent;
+
+    const btn = document.getElementById('copyBtn');
+    let copied = false;
+
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(merged);
+        copied = true;
+      } catch (err) {
+        console.error('클립보드 API 복사 실패, 폴백 시도:', err);
+      }
+    }
+
+    if (!copied) {
+      copied = fallbackCopy(merged);
+    }
+
+    if (copied) {
+      const original = btn.textContent;
+      btn.textContent = '복사됨';
+      setTimeout(() => { btn.textContent = original; }, 1500);
+    } else {
+      alert('클립보드 복사에 실패했습니다. 브라우저 권한 또는 file:// 실행 환경을 확인해주세요.');
+    }
+  }
+
+  function showResult() {
+    const label = document.getElementById('siteIdInput').value;
+    const sample = generateSample(label);
+    renderResult(sample);
+    document.getElementById('placeholder').style.display = 'none';
+    document.getElementById('resultContent').style.display = 'flex';
+  }
+
+  loadData();
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Skill(update-config)",
+      "Bash(node -e ' *)",
+      "Bash(python -m http.server 8080)",
+      "Bash(curl -s http://localhost:8080/siteTypes.json)",
+      "Bash(node -e \"let d='';process.stdin.on\\('data',c=>d+=c\\);process.stdin.on\\('end',\\(\\)=>{const j=JSON.parse\\(d\\);console.log\\('count:',j.length\\);}\\)\")",
+      "Read(//tmp/**)",
+      "Bash(curl -sv http://localhost:8080/siteTypes.json)",
+      "Bash(py --version)",
+      "Bash(npm ls *)",
+      "Bash(node -e \"try{require.resolve\\('playwright'\\);console.log\\('playwright available'\\)}catch\\(e\\){console.log\\('not available:',e.message\\)}\")"
+    ]
+  }
+}
